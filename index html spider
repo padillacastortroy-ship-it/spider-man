@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spider-Man Web Swing</title>
+<style>
+  body {
+    margin: 0;
+    overflow: hidden;
+    background: #101b35;
+    font-family: Arial, sans-serif;
+  }
+  canvas { display: block; }
+  #info {
+    position: absolute;
+    top: 15px;
+    left: 15px;
+    color: white;
+    background: #0009;
+    padding: 15px;
+    border-radius: 10px;
+    line-height: 1.7;
+  }
+</style>
+</head>
+<body>
+
+<div id="info">
+  🕷️ SPIDER-MAN WEB SWING<br>
+  W = Fremover / opp<br>
+  S = Bakover / ned<br>
+  A = Venstre<br>
+  D = Høyre<br>
+  Q = Hold for å svinge<br>
+  SPACE = Hopp / slipp tau<br>
+  SHIFT = Sprint<br>
+  🪙 Poeng: <span id="score">0</span>
+</div>
+
+<canvas id="game"></canvas>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+function resize() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+window.addEventListener("resize", resize);
+resize();
+
+const keys = {};
+const player = {
+  x: 100,
+  y: 0,
+  vx: 0,
+  vy: 0
+};
+
+let cameraX = 0;
+let cameraY = 0;
+let rope = null;
+let score = 0;
+
+const buildings = [];
+const coins = [];
+
+for (let i = 0; i < 100; i++) {
+  buildings.push({
+    x: i * 180 - 100,
+    y: -100 - Math.random() * 150,
+    width: 110,
+    height: 180 + Math.random() * 180
+  });
+}
+
+for (let i = 0; i < 50; i++) {
+  coins.push({
+    x: i * 220 + 150,
+    y: -200 - Math.random() * 180,
+    collected: false
+  });
+}
+
+document.addEventListener("keydown", e => {
+  keys[e.code] = true;
+
+  if (e.code === "Space") {
+    e.preventDefault();
+
+    if (!e.repeat) {
+      if (rope) {
+        rope = null;
+        player.vy = -8;
+      } else if (player.y >= 0) {
+        player.vy = -13;
+      }
+    }
+  }
+});
+
+document.addEventListener("keyup", e => {
+  keys[e.code] = false;
+
+  if (e.code === "KeyQ") {
+    rope = null;
+  }
+});
+
+function update() {
+  const speed = keys.ShiftLeft ? 0.9 : 0.5;
+
+  if (keys.KeyA) player.vx -= speed;
+  if (keys.KeyD) player.vx += speed;
+  if (keys.KeyW) player.vy -= 0.4;
+  if (keys.KeyS) player.vy += 0.4;
+
+  // Tyngdekraft
+  player.vy += 0.35;
+
+  player.vx *= 0.98;
+  player.vx = Math.max(-12, Math.min(12, player.vx));
+  player.vy = Math.max(-15, Math.min(15, player.vy));
+
+  // Web swinging
+  if (keys.KeyQ && !rope) {
+    let nearest = null;
+    let distance = 450;
+
+    for (const b of buildings) {
+      const anchorX = b.x + b.width / 2;
+      const anchorY = b.y - b.height / 2;
+
+      const d = Math.hypot(
+        anchorX - player.x,
+        anchorY - player.y
+      );
+
+      if (d < distance && anchorY < player.y) {
+        nearest = { x: anchorX, y: anchorY };
+        distance = d;
+      }
+    }
+
+    if (nearest) {
+      rope = {
+        x: nearest.x,
+        y: nearest.y,
+        length: Math.max(80, distance * 0.85)
+      };
+    }
+  }
+
+  player.x += player.vx;
+  player.y += player.vy;
+
+  if (rope) {
+    const dx = player.x - rope.x;
+    const dy = player.y - rope.y;
+    const dist = Math.hypot(dx, dy);
+
+    if (dist > rope.length) {
+      const nx = dx / dist;
+      const ny = dy / dist;
+
+      player.x = rope.x + nx * rope.length;
+      player.y = rope.y + ny * rope.length;
+
+      const outward = player.vx * nx + player.vy * ny;
+
+      if (outward > 0) {
+        player.vx -= outward * nx;
+        player.vy -= outward * ny;
+      }
+    }
+  }
+
+  // Bakken
+  if (player.y > 0) {
+    player.y = 0;
+    player.vy = 0;
+  }
+
+  // Samle mynter
+  for (const coin of coins) {
+    if (!coin.collected) {
+      const d = Math.hypot(
+        player.x - coin.x,
+        player.y - coin.y
+      );
+
+      if (d < 30) {
+        coin.collected = true;
+        score++;
+        document.getElementById("score").textContent = score;
+      }
+    }
+  }
+
+  cameraX += (player.x - cameraX) * 0.08;
+  cameraY += (player.y - cameraY) * 0.08;
+}
+
+function draw() {
+  ctx.fillStyle = "#101b35";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  ctx.save();
+
+  ctx.translate(
+    canvas.width / 2 - cameraX,
+    canvas.height * 0.7 - cameraY
+  );
+
+  // Bakke
+  ctx.fillStyle = "#222";
+  ctx.fillRect(-1000, 15, 30000, 100);
+
+  // Bygninger
+  for (const b of buildings) {
+    ctx.fillStyle = "#263d59";
+    ctx.fillRect(
+      b.x,
+      b.y - b.height / 2,
+      b.width,
+      b.height
+    );
+
+    // Vinduer
+    ctx.fillStyle = "#ffdc75";
+
+    for (let row = 0; row < 5; row++) {
+      for (let col = 0; col < 3; col++) {
+        ctx.fillRect(
+          b.x + 15 + col * 32,
+          b.y - b.height / 2 + 20 + row * 35,
+          12,
+          16
+        );
+      }
+    }
+  }
+
+  // Mynter
+  for (const coin of coins) {
+    if (!coin.collected) {
+      ctx.strokeStyle = "gold";
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(coin.x, coin.y, 15, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
+  // Spindelvev
+  if (rope) {
+    ctx.strokeStyle = "white";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(rope.x, rope.y);
+    ctx.lineTo(player.x, player.y);
+    ctx.stroke();
+  }
+
+  // Spider-Man
+  ctx.save();
+  ctx.translate(player.x, player.y);
+
+  // Kropp
+  ctx.fillStyle = "#1658bd";
+  ctx.fillRect(-10, 8, 20, 22);
+
+  // Hode
+  ctx.fillStyle = "#e52535";
+  ctx.beginPath();
+  ctx.arc(0, -5, 15, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Øyne
+  ctx.fillStyle = "white";
+  ctx.beginPath();
+  ctx.ellipse(-6, -7, 5, 3, 0, 0, Math.PI * 2);
+  ctx.ellipse(6, -7, 5, 3, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Armer
+  ctx.strokeStyle = "#e52535";
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(-9, 10);
+  ctx.lineTo(-20, 20);
+  ctx.moveTo(9, 10);
+  ctx.lineTo(20, 20);
+  ctx.stroke();
+
+  ctx.restore();
+  ctx.restore();
+}
+
+function gameLoop() {
+  update();
+  draw();
+  requestAnimationFrame(gameLoop);
+}
+
+gameLoop();
+</script>
+
+</body>
+</html>
